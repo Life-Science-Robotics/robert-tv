@@ -1,0 +1,11 @@
+# Never put confidential files in this public repository.
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.pptx
+*.docx
+key*.txt
+*.key
+.vs/
+.vscode/
