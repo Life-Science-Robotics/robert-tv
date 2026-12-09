@@ -28,7 +28,7 @@ GitHub Pages  ──►  the LG TV's web browser (re-reads the data and checks f
 | Path | What it is |
 |---|---|
 | `index.html` | The TV page. All settings are at the top of the script (`SETTINGS`). |
-| `map/` | Map libraries (d3, topojson) and the world map. Don't edit. |
+| `map/` | Map libraries (d3, topojson), the world map, and `keep-awake.mp4`/`.webm`: a tiny silent video that keeps the TV from starting its screensaver. Don't edit. |
 | `robert-data.locked.json` | The installation data, **locked**. Made by the lock tools. Never edit by hand. |
 | `tools/lock_data.py` | Locks the Excel file into `robert-data.locked.json` and adds the map positions. |
 | `tools/Lock ROBERT TV data.html` | The same as `lock_data.py`, as a page you open in Chrome or Edge (no Python needed). |
@@ -132,6 +132,7 @@ Test at 1920×1080 (browser zoom 100%, or press F11 in Chrome). The page is a fi
 4. Turn on the browser's **full screen** mode from its menu.
 5. Turn off **Auto Power Off**: Settings → General → Eco / Energy saving. Otherwise the TV switches itself off after a few hours.
 6. After a power cut or restart, open the bookmark again. The LG browser can't start the page by itself.
+7. The page keeps the TV awake by itself: it asks the browser to keep the screen on and plays a tiny silent video in the bottom-left corner. If the TV still goes into its screensaver, see Troubleshooting.
 
 ## 8. Changing the password
 
@@ -150,4 +151,5 @@ Test at 1920×1080 (browser zoom 100%, or press F11 in Chrome). The page is a fi
 | The TV still shows old data | It reads the data once an hour. | Wait, or reload the page on the TV. |
 | push.bat says "No change to push" | The locked file is the same as last week. | Nothing to do. |
 | push.bat asks for a GitHub login | Git for Windows isn't signed in. | Sign in once in the window that opens. |
+| The TV goes into its screensaver | webOS ignores the page's stay-awake request. | Check that the page is the newest version (reload it once). If it still happens, a PC on the network can send the TV a harmless key press now and then. Ask Mathias, or set up LG's network remote control. |
 | Weekly summary didn't arrive | The PC was off, or the Claude app was closed at 08:40. | Run the update by hand (4B), or ask Claude to run the scheduled task now. |

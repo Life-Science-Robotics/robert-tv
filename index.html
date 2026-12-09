@@ -24,6 +24,8 @@ body.locked{cursor:auto}
 <body>
 <div id="stage">
 <canvas id="map" width="1320" height="1080" aria-label="World map of ROBERT installations"></canvas>
+<!-- Keeps the TV from starting its screensaver: a 16 px silent video in the page colour, always playing. -->
+<video id="keepAwake" muted autoplay loop playsinline style="position:absolute;left:0;bottom:0;width:16px;height:16px;opacity:.02;pointer-events:none"><source src="map/keep-awake.mp4" type="video/mp4"><source src="map/keep-awake.webm" type="video/webm"></video>
 
 <style>
 .side{position:absolute;left:0;top:0;width:640px;height:1080px;padding:52px 44px 34px 60px;display:flex;flex-direction:column;gap:30px;background:linear-gradient(90deg,var(--deep) 86%,rgba(14,48,70,0))}
@@ -157,6 +159,7 @@ const DATA_FILE='robert-data.locked.json'; // the locked data file next to this 
 const REFRESH_MIN=60;               // how often the TV re-reads the data and checks for a new version of this page (minutes)
 const SCENE_MIN=5;                  // a special scene every this many minutes (replay, countries, clocks, distance, goal)
 const NEW_DAYS=7;                   // how long a new unit gets the "New this week" banner (days)
+const AWAKE_SEC=60;                 // how often the page re-asks the TV to stay awake (seconds)
 /* ==================== */
 const HQ=[9.919,57.048];
 const $=id=>document.getElementById(id);
@@ -478,7 +481,7 @@ let savedPw=null;try{savedPw=localStorage.getItem('robertTvPw')}catch(e){}
 function showLock(msg){document.body.classList.add('locked');$('lock').classList.add('on');$('pwErr').textContent=msg;setTimeout(()=>$('pw').focus(),50);}
 $('lockForm').addEventListener('submit',async e=>{e.preventDefault();const pw=$('pw').value;if(!pw||!pendingEnc)return;$('pwErr').textContent='Unlocking…';
   try{const d=await unlock(pendingEnc,pw);savedPw=pw;try{localStorage.setItem('robertTvPw',pw)}catch(e){}
-    $('lock').classList.remove('on');document.body.classList.remove('locked');$('pw').value='';pendingEnc=null;apply(d);}
+    $('lock').classList.remove('on');document.body.classList.remove('locked');$('pw').value='';pendingEnc=null;stayAwake();apply(d);}
   catch(err){$('pwErr').textContent='Wrong password. Try again.';$('pw').select();}});
 async function load(){
   let enc;try{enc=JSON.parse(await get(DATA_FILE));}catch(e){if(firstLoad)$('foot').textContent=`No data found. Put ${DATA_FILE} next to this page.`;return;}
@@ -490,6 +493,15 @@ async function load(){
 let pageText=null;
 async function watchPage(){try{const t=await get(location.pathname.endsWith('/')?location.pathname+'index.html':location.pathname);if(pageText===null)pageText=t;else if(t!==pageText)location.reload();}catch(e){}}
 setInterval(()=>{load();watchPage();},REFRESH_MIN*60000);
+
+/* stay awake: screen wake lock where the browser has it, plus the looping video above */
+let wakeLock=null;
+async function stayAwake(){
+  try{if('wakeLock' in navigator&&(!wakeLock||wakeLock.released))wakeLock=await navigator.wakeLock.request('screen');}catch(e){}
+  const v=$('keepAwake');if(v&&v.paused){v.muted=true;const p=v.play();if(p&&p.catch)p.catch(()=>{});}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)stayAwake();});
+setInterval(stayAwake,AWAKE_SEC*1000);stayAwake();
 
 /* keys for demos: 1-5 scenes, n new-this-week preview, d welcome, arrow next stop, f full screen */
 addEventListener('keydown',e=>{if(document.body.classList.contains('locked'))return;
