@@ -36,6 +36,8 @@ GitHub Pages  ──►  the LG TV's web browser (re-reads the data and checks f
 | `tools/find_changes.py` | Compares the inventory list with the TV Excel file (used by the weekly task). |
 | `tools/push.bat` | Commits and pushes **only** `robert-data.locked.json`. Used by Windows Task Scheduler. |
 | `tools/weekly-task-prompt.md` | The instructions for the weekly Claude scheduled task. |
+| `tools/keep_tv_awake.py` | Keeps the TV on the map: every few minutes it reopens the map if needed, or nudges the pointer so the screensaver never starts. |
+| `tools/install_keep_awake_task.bat` | Creates the Windows task that runs `keep_tv_awake.py` every 10 minutes, Mon–Fri 07:00–17:00. |
 
 **Never in this repository** (it is public). `.gitignore` blocks most of these, but check anyway:
 - `ROBERT TV map data.xlsx` and the inventory list: customer names and locations.
@@ -58,6 +60,8 @@ Location: `LSR Dropbox\LSR Quality Management System\2.Purchasing\Inventory\ROBE
 | Delivered | 15-12-2026 | Counts towards the goal of that fiscal year (Sale and Rental only). |
 
 Yellow cells mean something is missing and needs to be filled in.
+
+**Sheet `Birthdays`:** Name | Birthday (`dd-mm`, no year) | Show on TV (`Yes`/`No`). On the day, the TV shows a red banner and a "Tillykke med fødselsdagen" scene with Danish flags. Weekend birthdays are shown on the Friday before and the Monday after. The names are locked with the rest of the data, so they never show on the public page. Ask colleagues before adding them, and only add day and month.
 
 **Sheet `Goals`:** one row per fiscal year (1 October – 30 September) with the ROBERT and ARUS goals. Fill in next year's goals before 1 October.
 
@@ -109,6 +113,29 @@ Python alternative: `python tools/lock_data.py "path\to\ROBERT TV map data.xlsx"
 
 Test at 1920×1080 (browser zoom 100%, or press F11 in Chrome). The page is a fixed 1920×1080 stage that scales to any screen.
 
+## Special days
+
+The page works out Danish special days by itself; the code is in `index.html` under "special days". Some days are shown on the Friday before when they fall on a weekend. On such days a banner sits at the top of the map all day, and every other scene slot (every 10 minutes) becomes a full-screen greeting with an effect. Turn it off with `EVENT_SCENE=false` in `SETTINGS`. Each greeting has a short English line under the Danish text. Text panels are kept clear: effects pass behind text, and map labels are hidden where a banner or the card would cover them.
+
+| When | Text | Effect |
+|---|---|---|
+| Employee birthdays (sheet `Birthdays`) | Tillykke med fødselsdagen | Danish flags, confetti |
+| The week after half of a yearly goal is reached (ROBERT or ARUS, sales and rentals) | Halvvejs til årets mål | Confetti |
+| Friday from 12:00 | God weekend! | Confetti |
+| Monday before 11:00 | God mandag! (week number) | None |
+| Last weekday of the month | Det er lønningsdag | Confetti |
+| 1 Oct (first weekday) / 30 Sep | New fiscal year with the goals / thanks for the year | Fireworks / confetti |
+| 24 Nov | 1 måned til jul | Snow |
+| 1–22 Dec | X dage til jul (Christmas countdown) | Snow |
+| Friday before each Sunday of Advent | X. søndag i advent | Snow |
+| 23 Dec / 27–30 Dec / 31 Dec / first week of January | Glædelig jul / X dage til nytår / Godt nytår | Snow / fireworks |
+| Fastelavn, Easter, Ascension Day, Whitsun (worked out from the date of Easter) | Fastelavn på søndag, God påske, God lang weekend, God pinse | Confetti |
+| 14 Feb, 5 Jun, 23 Jun, 31 Oct, 10 Nov, first Friday of November | Valentinsdag, Grundlovsdag, Sankt Hans, Halloween, Mortensaften, J-dag | Hearts, flags, sparks, confetti, snow |
+
+**Demo keys:**
+- **e** shows the next kind of special day.
+- **x** goes back to today.
+
 ## 6. Setting it up on a new computer (taking over)
 
 1. Install **GitHub Desktop** and **Git for Windows** (git-scm.com). Clone this repository to `C:\RobertTV\robert-tv`.
@@ -132,7 +159,24 @@ Test at 1920×1080 (browser zoom 100%, or press F11 in Chrome). The page is a fi
 4. Turn on the browser's **full screen** mode from its menu.
 5. Turn off **Auto Power Off**: Settings → General → Eco / Energy saving. Otherwise the TV switches itself off after a few hours.
 6. After a power cut or restart, open the bookmark again. The LG browser can't start the page by itself.
-7. The page keeps the TV awake by itself: it asks the browser to keep the screen on and plays a tiny silent video in the bottom-left corner. If the TV still goes into its screensaver, see Troubleshooting.
+7. The page asks the TV to stay awake (wake lock and a tiny silent video), but this LG ignores that. So a PC keeps it awake instead (below).
+
+### Keeping the TV awake (stops the screensaver)
+
+`tools/keep_tv_awake.py` runs on a PC on the office network every 10 minutes during office hours. It uses LG's network remote control: if the map isn't on screen it opens it again, and otherwise it moves the pointer one pixel and back.
+
+- **TV:** LG 32LQ63006LA (webOS 7.1), on Wi-Fi `LSR_Kontor`, IP **10.0.21.78**, Wi-Fi MAC `C4:E5:32:FB:2C:A8`. If the IP changes, update `TV_IP` at the top of the script. Ask IT to reserve the address for that MAC.
+- **On the TV:** turn on **LG Connect Apps** / **Mobile TV On** (Settings → General → Devices).
+
+**One-time setup on the PC:**
+1. Install **Python 3.12** (python.org, "Install for current user", no admin needed), then run `py -3.12 -m pip install bscpylgtv`. The LG library needs Python 3.8 or newer.
+2. `py -3.12 C:\RobertTV\robert-tv\tools\keep_tv_awake.py --pair`, then press **Accept** on the TV within 30 seconds. The pairing key is saved as `C:\RobertTV\lg-tv-key.sqlite`, outside the repository.
+3. `py -3.12 C:\RobertTV\robert-tv\tools\keep_tv_awake.py --show`: the map should open on the TV.
+4. Double-click `tools\install_keep_awake_task.bat` to create the Windows task **ROBERT TV keep awake**.
+
+**Good to know:**
+- The PC must be on and on the office network during office hours.
+- Problems are written to `C:\RobertTV\keep_tv_awake.log`.
 
 ## 8. Changing the password
 
@@ -151,5 +195,5 @@ Test at 1920×1080 (browser zoom 100%, or press F11 in Chrome). The page is a fi
 | The TV still shows old data | It reads the data once an hour. | Wait, or reload the page on the TV. |
 | push.bat says "No change to push" | The locked file is the same as last week. | Nothing to do. |
 | push.bat asks for a GitHub login | Git for Windows isn't signed in. | Sign in once in the window that opens. |
-| The TV goes into its screensaver | webOS ignores the page's stay-awake request. | Check that the page is the newest version (reload it once). If it still happens, a PC on the network can send the TV a harmless key press now and then. Ask Mathias, or set up LG's network remote control. |
+| The TV goes into its screensaver | The keep-awake task isn't running, or can't reach the TV. | Check that the PC is on. Read `C:\RobertTV\keep_tv_awake.log`. Run `keep_tv_awake.py --show` by hand. If it says the TV can't be reached, check the TV's IP and that LG Connect Apps is on. |
 | Weekly summary didn't arrive | The PC was off, or the Claude app was closed at 08:40. | Run the update by hand (4B), or ask Claude to run the scheduled task now. |

@@ -78,7 +78,9 @@ body.locked{cursor:auto}
 .card h2{font-size:60px;font-weight:500;line-height:1.05;margin:4px 0 16px}
 .card ul{list-style:none;padding:0}
 .card li{padding:12px 0;border-top:2px solid var(--line);font-size:30px;display:flex;justify-content:space-between;gap:18px}
-.card li>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card li>span:first-child{min-width:0;display:flex;align-items:flex-start;gap:0}
+.card li .tx{min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.2}
+.card li .badge{flex:none}
 .card li>span:last-child{color:var(--mute);white-space:nowrap;font-size:26px}
 .badge{display:inline-block;white-space:nowrap;font-size:20px;font-weight:500;padding:2px 9px;border-radius:8px;margin-left:10px;vertical-align:4px;border:2px solid var(--sky);color:var(--sky)}
 .newbar{position:absolute;left:640px;right:48px;top:36px;display:none;align-items:center;gap:22px;background:var(--green);border-radius:22px;padding:16px 26px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
@@ -95,6 +97,25 @@ body.locked{cursor:auto}
 <div class="newbar" id="newbar"><span class="tag">New this week</span><span class="txt" id="newtxt"></span></div>
 <div class="card" id="card"></div>
 <div class="welcome" id="welcome"></div>
+<style>
+.evbar{position:absolute;left:640px;right:48px;top:36px;display:none;align-items:baseline;gap:22px;border-radius:22px;padding:18px 28px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.evbar.on{display:flex}
+.evbar .k{flex:none;font-size:26px;opacity:.9}
+.evbar b{font-size:40px;font-weight:500;line-height:1.15;flex:1;min-width:0}
+.evbar .flags{flex:none;display:none;gap:10px;align-self:center}
+.evbar .flags svg{width:56px;height:42px;border:2px solid #fff;border-radius:4px}
+#scEvent{left:600px;right:0;top:0;bottom:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:0 90px}
+#scEvent .bg{position:absolute;inset:0;opacity:.88}
+#scEvent .k,#scEvent h2,#scEvent p{position:relative}
+#scEvent .k{font-size:44px;font-weight:500;opacity:.95}
+#scEvent h2{font-size:140px;font-weight:700;line-height:1.02;margin:18px 0 26px;text-wrap:balance}
+#scEvent p{font-size:42px;line-height:1.3;max-width:1050px;opacity:.95}
+#scEvent p.en{font-size:30px;font-style:italic;opacity:.8;margin-top:22px}
+#fx{position:absolute;left:0;top:0;width:1920px;height:1080px;pointer-events:none}
+</style>
+<div class="evbar" id="evbar"><span class="k" id="evkick"></span><b id="evtitle"></b><span class="flags" id="evflags"><svg viewBox="0 0 37 28"><rect width="37" height="28" fill="#C8102E"/><rect x="12" width="4" height="28" fill="#fff"/><rect y="12" width="37" height="4" fill="#fff"/></svg><svg viewBox="0 0 37 28"><rect width="37" height="28" fill="#C8102E"/><rect x="12" width="4" height="28" fill="#fff"/><rect y="12" width="37" height="4" fill="#fff"/></svg></span></div>
+<div class="scene" id="scEvent"><div class="bg" id="evBg"></div><div class="k" id="evK"></div><h2 id="evH"></h2><p id="evP"></p><p class="en" id="evEn"></p></div>
+<canvas id="fx" aria-hidden="true"></canvas>
 
 <style>
 .scene{position:absolute;opacity:0;transition:opacity .8s;pointer-events:none}
@@ -160,6 +181,7 @@ const REFRESH_MIN=60;               // how often the TV re-reads the data and ch
 const SCENE_MIN=5;                  // a special scene every this many minutes (replay, countries, clocks, distance, goal)
 const NEW_DAYS=7;                   // how long a new unit gets the "New this week" banner (days)
 const AWAKE_SEC=60;                 // how often the page re-asks the TV to stay awake (seconds)
+const EVENT_SCENE=true;             // special days (birthdays, holidays, Fridays) get every other scene slot
 /* ==================== */
 const HQ=[9.919,57.048];
 const $=id=>document.getElementById(id);
@@ -187,7 +209,8 @@ function setData(raw,src){
       del:d&&d<=soon?d:null,ll:(u.Latitude!=null&&isFinite(la)&&isFinite(lo))?[lo,la]:null};}).filter(u=>u.sn);
   goals=(raw.goals||[]).map(g=>({start:toDate(g.start),robert:+g.robert||0,arus:+g.arus||0})).filter(g=>g.start);
   if(goals[0])FYM=goals[0].start.getMonth();
-  source=src;build();
+  birthdays=(raw.birthdays||[]).filter(b=>b&&b.name&&b.day&&b.month);
+  source=src;build();refreshEvents();
 }
 function build(){
   const today=new Date(),fs=fyStart(today),m=new Map();orders=[];
@@ -332,17 +355,31 @@ function draw(t){
   if(k>2.2&&!scene)labels.push([h,8*zs,'Aalborg · LSR',false]);
   for(const [p,r,txt,isNew] of labels.sort((a,b)=>b[3]-a[3])){if(!(isNew||(k>2.2&&!scene)))continue;
     const w=ctx.measureText(txt).width,b=[p[0]+r+10,p[1]-18,w+18,36];
-    if(b[0]+b[2]>W-10||b[0]<60||b[1]<0||b[1]>H)continue;
+    if(b[0]+b[2]>W-10||b[0]<60||b[1]<bannerBottom()||b[1]>H)continue;
+    if(panelRects().some(o=>b[0]<o[2]&&b[0]+b[2]>o[0]&&b[1]<o[3]&&b[1]+b[3]>o[1]))continue;
     if(boxes.some(o=>b[0]<o[0]+o[2]&&b[0]+b[2]>o[0]&&b[1]<o[1]+o[3]&&b[1]+b[3]>o[1]))continue;boxes.push(b);
     ctx.fillStyle=isNew?'#2DBE5B':'rgba(14,48,70,.9)';ctx.beginPath();ctx.roundRect?ctx.roundRect(b[0],b[1],b[2],b[3],8):ctx.rect(b[0],b[1],b[2],b[3]);ctx.fill();
     ctx.fillStyle='#fff';ctx.fillText(txt,b[0]+9,p[1]+1);}
 }
+/* lowest edge of the banners at the top of the map, so labels stay below them */
+let bbCache=0,bbAt=0;
+function bannerBottom(){const now=performance.now();if(now-bbAt<500)return bbCache;bbAt=now;let y=0;
+  for(const id of ['evbar','newbar']){const el=$(id);if(el&&el.classList.contains('on'))y=Math.max(y,el.offsetTop+el.offsetHeight+8);}
+  return bbCache=y;}
+/* text panels over the map (card, welcome, legend), in map coordinates, so labels avoid them */
+let prCache=[],prAt=0;
+function panelRects(){const now=performance.now();if(now-prAt<400)return prCache;prAt=now;
+  const st=stage.getBoundingClientRect(),k=st.width/1920;prCache=[];
+  for(const id of ['card','welcome','legend']){const el=$(id);if(!el)continue;const cs=getComputedStyle(el);
+    if(cs.display==='none'||+cs.opacity<.3)continue;const r=el.getBoundingClientRect();if(!r.width)continue;
+    prCache.push([(r.left-st.left)/k-600-10,(r.top-st.top)/k-10,(r.right-st.left)/k-600+10,(r.bottom-st.top)/k+10]);}
+  return prCache;}
 let lastDraw=0;
 function frame(t){
   if(t-lastDraw>=32){lastDraw=t;
     if(anim){const a=Math.min(1,(t-anim.t0)/anim.ms),e=d3.easeCubicInOut(a);view=anim.i(e);if(a>=1)anim=null;}
     else if(!cur&&!scene){view[0]=WORLDVIEW[0]+Math.sin(t/20000)*6;view[1]=WORLDVIEW[1]+Math.cos(t/26000)*4;}
-    draw(t);}
+    draw(t);drawFx(t);}
   requestAnimationFrame(frame);
 }
 
@@ -357,7 +394,7 @@ const isEU=ll=>ll[0]>-12&&ll[0]<32&&ll[1]>40;
 function cardFor(s,title){
   const fresh=s.units.filter(u=>u.del&&u.del>=fyStart(new Date())&&u.ag!=='Loan').length,more=s.units.length-4;
   $('card').innerHTML=`<div class="k">${esc(title||s.country)}${fresh?` · <span style="color:#55E387">${fresh} new this year</span>`:''}</div>
-   <h2>${esc(s.city)}</h2><ul>${s.units.slice(0,4).map(u=>`<li><span>${esc(shortName(u.cust))}<span class="badge">${u.prod}</span></span><span>${u.ag==='Sale'?'Sold':u.ag==='Rental'?'Rental':'Loan'}${u.del?' · '+u.del.getFullYear():''}</span></li>`).join('')}${more>0?`<li><span>+ ${more} more</span><span></span></li>`:''}</ul>`;
+   <h2>${esc(s.city)}</h2><ul>${s.units.slice(0,4).map(u=>`<li><span class="nm"><span class="tx">${esc(shortName(u.cust))}</span><span class="badge">${u.prod}</span></span><span>${u.ag==='Sale'?'Sold':u.ag==='Rental'?'Rental':'Loan'}${u.del?' · '+u.del.getFullYear():''}</span></li>`).join('')}${more>0?`<li><span>+ ${more} more</span><span></span></li>`:''}</ul>`;
   $('card').classList.add('on');$('legend').style.opacity=0;
 }
 function hideCard(){$('card').classList.remove('on');$('legend').style.opacity=1;}
@@ -368,20 +405,158 @@ function step(){
   if(!tourStops.length){tourT=setTimeout(step,10000);return;}
   if(ti++%5===0){cur=null;hideCard();flyTo(WORLDVIEW,3400);tourT=setTimeout(step,14000);return;}
   const s=tourStops[si++%tourStops.length],p=P(s.ll),w=isEU(s.ll)?W/5:W/3.4;
-  cur=s;hideCard();flyTo([p[0]+w*.2,p[1]+w*.2,w]);
+  /* put the site left of the card and below any banner: screen x 380, y at least 400 */
+  const Y=Math.max(400,bannerBottom()+170);
+  cur=s;hideCard();flyTo([p[0]+(W/2-380)*w/W,p[1]+(H/2-Y)*w/W,w]);
   setTimeout(()=>{if(cur===s&&!scene)cardFor(s)},1800);
   tourT=setTimeout(step,13000);
 }
+let celebTimers=[];
 function celebrate(u){
   clearTimeout(tourT);
   const s=sites.find(x=>x.units.includes(u))||{ll:u.ll,city:u.city,country:u.country,units:[u]};
   celebrating=true;cur=s;hideCard();$('newbar').classList.remove('on');const p=P(u.ll),w=W/4.2;flyTo([p[0]+w*.22,p[1]-w*.05,w],3000);
   $('welcome').innerHTML=`<small>Welcome to the ROBERT family</small><b>${esc(shortName(u.cust))}</b><small>${esc(u.city)}, ${esc(u.country)} · ${u.prod}${u.ag==='Rental'?' rental':''}</small>`;
-  setTimeout(()=>{$('welcome').classList.add('on');burst={ll:u.ll,t0:performance.now()};},2600);
-  setTimeout(()=>{burst={ll:u.ll,t0:performance.now()};},7000);
-  setTimeout(()=>{$('welcome').classList.remove('on');cardFor(s,'New this week');},15000);
-  setTimeout(()=>{celebrating=false;renderNewbar();},16000);
+  celebTimers.forEach(clearTimeout);celebTimers=[];const at=(f,ms)=>celebTimers.push(setTimeout(()=>{if(!scene)f();},ms));
+  at(()=>{$('welcome').classList.add('on');burst={ll:u.ll,t0:performance.now()};},2600);
+  at(()=>{burst={ll:u.ll,t0:performance.now()};},7000);
+  at(()=>{$('welcome').classList.remove('on');cardFor(s,'New this week');},15000);
+  at(()=>{celebrating=false;renderNewbar();},16000);
   tourT=setTimeout(step,24000);
+}
+
+
+/* ---------- special days: birthdays, Danish holidays, Fridays ---------- */
+/* Each event: {id, kind, kicker, title, sub, fx, prio}. kind sets the banner colour; fx the effect. */
+const DA_DAY=['søndag','mandag','tirsdag','onsdag','torsdag','fredag','lørdag'];
+const DA_MON=['januar','februar','marts','april','maj','juni','juli','august','september','oktober','november','december'];
+const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+const sameDay=(a,b)=>a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();
+const dayDiff=(a,b)=>Math.round((new Date(b.getFullYear(),b.getMonth(),b.getDate())-new Date(a.getFullYear(),a.getMonth(),a.getDate()))/864e5);
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=(h+l-7*m+114)%31+1;return new Date(y,mo-1,da);}
+function isoWeek(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y0=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y0)/864e5+1)/7);}
+/* a day that falls on a weekend is shown on the Friday before */
+const shownOn=d=>d.getDay()===6?addD(d,-1):d.getDay()===0?addD(d,-2):d;
+const whenTxt=(real,shown)=>sameDay(real,shown)?'i dag':`på ${DA_DAY[real.getDay()]}`;
+let birthdays=[];
+function specialDays(now){
+  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()),y=d.getFullYear(),dow=d.getDay(),hour=now.getHours(),out=[];
+  const add=(id,kind,kicker,title,sub,fx,prio,en)=>out.push({id,kind,kicker,title,sub,fx,prio,en:en||''});
+  const fixed=(mo,da,fn)=>{const real=new Date(y,mo-1,da),sh=shownOn(real);if(sameDay(sh,d))fn(real,sh);};
+  /* birthdays: on the day; weekend birthdays on the Friday before and the Monday after */
+  const today=[],fri=[],mon=[];
+  for(const b of birthdays){const bd=new Date(y,b.month-1,b.day);
+    if(sameDay(bd,d))today.push(b.name);
+    else if(dow===5&&(sameDay(addD(d,1),bd)||sameDay(addD(d,2),bd)))fri.push(`${b.name} (${DA_DAY[bd.getDay()]})`);
+    else if(dow===1&&(sameDay(addD(d,-1),bd)||sameDay(addD(d,-2),bd)))mon.push(b.name);}
+  const and=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' og '+a[a.length-1];
+  if(today.length)add('bday','bday','Tillykke med fødselsdagen',and(today),'Hurra, hurra, hurra! Hele LSR ønsker en rigtig god dag.','flags',1,'Happy birthday from everyone at LSR!');
+  if(fri.length)add('bday-fri','bday','Fødselsdag i weekenden',and(fri),'Tillykke på forhånd, og god weekend!','flags',1,'Birthday this weekend: happy birthday in advance!');
+  if(mon.length)add('bday-mon','bday','Tillykke i weekenden',and(mon),'Vi håber, du fik en god fødselsdag.','flags',1,'Belated happy birthday! We hope you had a great day.');
+  /* Christmas and New Year */
+  const xmas=new Date(y,11,24);
+  fixed(11,24,(r,s)=>add('month-xmas','xmas','Nedtælling','1 måned til jul','Så er det tid til at finde julehumøret frem.','snow',3,'One month to Christmas.'));
+  if(d.getMonth()===11&&d.getDate()<=22){const n=dayDiff(d,xmas);add('xmas-count','xmas','Julekalender',`${n} dage til jul`,`${d.getDate()}. december. Husk at åbne låge nr. ${d.getDate()}.`,'snow',4,'Countdown to Christmas.');}
+  const adv4=addD(xmas,-xmas.getDay());for(let i=0;i<4;i++){const adv=addD(adv4,-7*(3-i));if(sameDay(shownOn(adv),d))add('advent'+(i+1),'xmas','Advent',`${i+1}. søndag i advent`,`Tænd det ${i+1}. lys ${whenTxt(adv,d)}.`,'snow',5,'Advent Sunday: light another candle.');}
+  fixed(12,23,(r,s)=>add('lillejul','xmas','Lillejuleaften','Glædelig jul','… og godt nytår! Tak for i år.','snow',2,'Merry Christmas and a happy New Year!'));
+  if(d.getMonth()===11&&d.getDate()>=27&&d.getDate()<=30)add('ny-count','ny','Nedtælling',`${31-d.getDate()+1} dage til nytår`,'Snart et nyt år med ROBERT.','fireworks',3,'Countdown to the New Year.');
+  fixed(12,31,(r,s)=>add('nytaarsaften','ny','Nytårsaften','Godt nytår!','Tak for det gamle år. Vi ses i det nye.','fireworks',2,"Happy New Year's Eve!"));
+  if(d.getMonth()===0&&d.getDate()<=9&&dow>=1&&dow<=5)add('nytaar','ny',`Velkommen til ${y}`,'Godt nytår!','Et nyt år med nye ROBERT-installationer.','fireworks',3,'Happy New Year!');
+  /* days that move with Easter */
+  const E=easter(y);
+  if(sameDay(addD(E,-51),d))add('fastelavn','party','Fastelavn er mit navn','Fastelavn på søndag','Fastelavnsboller i kantinen? Vi siger det bare.','confetti',5,'Fastelavn on Sunday: the Danish carnival.');
+  if(sameDay(addD(E,-4),d))add('paaske','spring','Påskeferie','God påske!','Skærtorsdag, langfredag og 2. påskedag: nyd fridagene.','confetti',3,'Happy Easter! Enjoy the days off.');
+  if(sameDay(addD(E,38),d))add('himmelfart','spring','Kristi himmelfartsdag i morgen','God lang weekend!','Fri torsdag (og måske fredag).','confetti',3,'Ascension Day tomorrow: have a nice long weekend.');
+  if(sameDay(addD(E,47),d))add('pinse','spring','Pinse','God pinse!','2. pinsedag på mandag: fri.','confetti',3,'Whit Monday is a day off. Have a good weekend.');
+  /* flag days and Danish traditions */
+  fixed(2,14,(r,s)=>add('valentin','party','Valentinsdag',`Valentinsdag ${whenTxt(r,s)}`,'Send en kærlig tanke til nogen.','hearts',6,"Happy Valentine's Day."));
+  fixed(6,5,(r,s)=>add('grundlov','flag','Flagdag',`Grundlovsdag ${whenTxt(r,s)}`,'Danmarks grundlov fra 1849.','flags',4,'Constitution Day: a Danish flag day.'));
+  fixed(6,23,(r,s)=>add('sanktHans','summer','Sankt Hans',`Sankt Hans aften ${r.getDay()===d.getDay()?'i aften':'på '+DA_DAY[r.getDay()]}`,'Bål, midsommervise og lyse nætter.','sparks',4,'Midsummer Eve: bonfires and light summer nights.'));
+  fixed(10,31,(r,s)=>add('halloween','party','Halloween',`Halloween ${whenTxt(r,s)}`,'Slik eller ballade?','confetti',6,'Happy Halloween!'));
+  fixed(11,10,(r,s)=>add('morten','party','Mortensaften',`Mortensaften ${r.getDay()===d.getDay()?'i aften':'på '+DA_DAY[r.getDay()]}`,'And eller flæskesteg i aften?','confetti',6,"St. Martin's Eve: roast duck tonight."));
+  if(d.getMonth()===10&&dow===5&&d.getDate()<=7)add('jdag','xmas','J-dag','J-dag i aften kl. 20.59','Julebryggen kommer til byen.','snow',4,'J-Day: the Christmas beer arrives tonight.');
+  /* our own fiscal year */
+  const fs=fyStart(d),fe=fyEnd(fs),firstWork=fs.getDay()===6?addD(fs,2):fs.getDay()===0?addD(fs,1):fs,lastWork=shownOn(fe);
+  if(sameDay(firstWork,d)){const g=goals.find(x=>+x.start===+fs);add('fy-start','robert','Nyt regnskabsår',`Velkommen til ${fyLabel(fs)}`,g&&(g.robert||g.arus)?`Årets mål: ${g.robert} ROBERT og ${g.arus} ARUS. Lad os komme i gang!`:'Et nyt år, nye ROBERT-installationer.','fireworks',2,'A new fiscal year starts today.');}
+  if(sameDay(lastWork,d))add('fy-end','robert','Sidste dag i regnskabsåret',`Tak for ${fyLabel(fs)}`,'I morgen starter et nyt år med nye mål.','confetti',2,'Last day of the fiscal year. Thank you, everyone!');
+  /* halfway to this year's goal, for 7 days after the unit that crossed 50% */
+  {const g=goals.find(x=>+x.start===+fs);if(g)for(const [p,goal] of [['ROBERT',g.robert],['ARUS',g.arus]]){if(!goal||goal<2)continue;
+    const half=Math.ceil(goal/2),done=units.filter(u=>u.prod===p&&u.del&&u.del>=fs&&u.del<=d&&(u.ag==='Sale'||u.ag==='Rental')).sort((a,b)=>a.del-b.del);
+    if(done.length>=half){const crossed=done[half-1].del,ago=dayDiff(crossed,d);
+      if(ago>=0&&ago<7&&done.length<goal)add('half-'+p,'robert','Halvvejs til årets mål',`${done.length} af ${goal} ${p}`,'Godt gået, alle sammen! Nu tager vi resten.','confetti',2,`Halfway to this year's ${p} goal. Well done, everyone!`);}}}
+  /* the week */
+  const payday=(()=>{let p=new Date(y,d.getMonth()+1,0);while(p.getDay()===0||p.getDay()===6)p=addD(p,-1);return p;})();
+  if(sameDay(payday,d))add('loen','robert','Sidste bankdag','Det er lønningsdag','Godt arbejde denne måned.','confetti',7,"It's payday.");
+  if(dow===5&&hour>=12)add('weekend','robert','Fredag eftermiddag','God weekend!','Tak for ugen, alle sammen.','confetti',8,'Have a great weekend!');
+  if(dow===1&&hour<11)add('mandag','robert',`Uge ${isoWeek(d)}`,'God mandag!','En ny uge, nye muligheder.','none',9,'Good morning and welcome to a new week.');
+  return out.sort((a,b)=>a.prio-b.prio);
+}
+const EV_COLOR={bday:'#C8102E',xmas:'#1F7A43',ny:'#5B3FA8',party:'#C2367A',spring:'#2F9E7A',flag:'#C8102E',summer:'#D9822B',robert:'#0A6FA8'};
+let evToday=[],evI=0,evDemo=null;
+function refreshEvents(){evToday=evDemo?[evDemo]:specialDays(new Date());renderEvbar();}
+/* shrink a line of text until it fits on `lines` lines, smallest `min` px */
+function fitText(el,max,min){el.style.whiteSpace='nowrap';el.style.overflow='hidden';let f=max;el.style.fontSize=f+'px';
+  while(f>min&&el.scrollWidth>el.clientWidth+1){f-=2;el.style.fontSize=f+'px';}
+  if(el.scrollWidth>el.clientWidth+1){el.style.whiteSpace='normal';}el.style.overflow='';}
+function renderEvbar(){
+  const e=evToday[0],bar=$('evbar');
+  if(!e||scene){bar.classList.remove('on');$('newbar').style.top='36px';setAmbient(null);return;}
+  bar.style.background=EV_COLOR[e.kind]||EV_COLOR.robert;
+  $('evkick').textContent=e.kicker;$('evtitle').textContent=e.kind==='bday'?`${e.title} har fødselsdag`:e.title;
+  $('evflags').style.display=e.kind==='bday'||e.kind==='flag'?'flex':'none';
+  bar.classList.add('on');fitText($('evtitle'),40,28);
+  $('newbar').style.top=(bar.offsetTop+bar.offsetHeight+14)+'px';
+  setAmbient(e.kind==='xmas'?'snow':null);
+}
+setInterval(refreshEvents,60000);
+
+/* ---------- effects: confetti, snow, fireworks, hearts, sparks, a Dannebrog garland ---------- */
+const fxc=$('fx'),fx=fxc.getContext('2d'),FW=960,FH=540;fxc.width=FW;fxc.height=FH;
+let fxMode=null,ambient=null,parts=[],fxT0=0;
+function setAmbient(m){if(ambient!==m){ambient=m;if(!fxMode)parts=[];}}
+function startFx(m){fxMode=m;fxT0=performance.now();parts=[];}
+function stopFx(){fxMode=null;parts=[];fx.clearRect(0,0,FW,FH);}
+const R=(a,b)=>a+Math.random()*(b-a);
+const PALETTE={confetti:['#3CC8F5','#55E387','#FFB259','#FFFFFF','#C8102E','#F4D35E'],flags:['#C8102E','#FFFFFF'],hearts:['#FF5A8A','#FF9EB8','#FFFFFF'],sparks:['#FFB259','#FFD27A','#FF7A3C']};
+function spawn(m,mx){
+  if(m==='snow'){if(parts.length<(mx||90))parts.push({x:R(300,FW),y:-5,vx:R(-.2,.2),vy:R(.4,1.1),r:R(1,2.6),k:'s'});return;}
+  if(m==='fireworks'){if(Math.random()<.07){const x=R(380,FW-60),y=R(60,260),c=`hsl(${R(0,360)|0},95%,68%)`;for(let i=0;i<70;i++){const a=i/70*Math.PI*2,v=R(1.2,3.4);parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:1,c,k:'f'});}}return;}
+  if(m==='sparks'){for(let i=0;i<2;i++)parts.push({x:R(350,FW),y:FH+5,vx:R(-.3,.3),vy:R(-2.4,-1.2),life:1,c:PALETTE.sparks[(Math.random()*3)|0],k:'f'});return;}
+  const pal=PALETTE[m]||PALETTE.confetti;
+  if(parts.length<(mx||150))parts.push({x:R(320,FW),y:-10,vx:R(-.6,.6),vy:R(1,2.2),r:R(0,6.28),vr:R(-.15,.15),w:R(5,9),h:R(3,6),c:pal[(Math.random()*pal.length)|0],k:m==='hearts'?'h':'c'});
+}
+function garland(t,y0){
+  const x0=330,x1=FW-12,n=16,sag=40;
+  fx.strokeStyle='rgba(255,255,255,.85)';fx.lineWidth=1.2;fx.beginPath();
+  for(let i=0;i<=40;i++){const f=i/40,x=x0+(x1-x0)*f,y=y0+sag*4*f*(1-f);i?fx.lineTo(x,y):fx.moveTo(x,y);}fx.stroke();
+  for(let i=0;i<n;i++){const f=(i+.5)/n,x=x0+(x1-x0)*f,y=y0+sag*4*f*(1-f),sw=Math.sin(t/700+i)*.12;
+    fx.save();fx.translate(x,y);fx.rotate(sw);fx.fillStyle='#C8102E';fx.fillRect(-11,0,22,16);fx.fillStyle='#fff';fx.fillRect(-11,6.5,22,3);fx.fillRect(-4.5,0,3,16);fx.restore();}
+}
+/* effects pass behind text: particles inside any visible panel are not drawn */
+let shields=[],shieldAt=0;
+const SHIELD_IDS=['card','evbar','newbar','welcome','legend','evK','evH','evP','evEn','scCountries','clocks','scDist','scReplay'];
+function updateShields(){const st=stage.getBoundingClientRect(),k=st.width/1920;shields=[];
+  for(const id of SHIELD_IDS){const el=$(id);if(!el)continue;const cs=getComputedStyle(el);if(cs.display==='none'||+cs.opacity<.05)continue;
+    let p=el,vis=true;while(p&&p!==stage){const c=getComputedStyle(p);if(c.display==='none'||+c.opacity<.05){vis=false;break;}p=p.parentElement;}if(!vis)continue;
+    const r=el.getBoundingClientRect();if(!r.width)continue;
+    shields.push([(r.left-st.left)/k/2-8,(r.top-st.top)/k/2-6,(r.right-st.left)/k/2+8,(r.bottom-st.top)/k/2+6]);}}
+const shielded=(x,y)=>shields.some(b=>x>b[0]&&x<b[2]&&y>b[1]&&y<b[3]);
+function drawFx(t){
+  if(t-shieldAt>400){shieldAt=t;updateShields();}
+  const m=fxMode||ambient;if(!m){if(parts.length){parts=[];fx.clearRect(0,0,FW,FH);}return;}
+  fx.clearRect(0,0,FW,FH);
+  const full=!!fxMode,kind=m==='flags'?'flags':m;
+  if(kind==='flags'){if(full)spawn('flags',130);garland(t,full?6:0);}
+  else if(kind!=='none'&&(full||kind==='snow'))spawn(kind,full?150:45);
+  for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.x+=p.vx;p.y+=p.vy;
+    if(p.k==='f'){p.vy+=.025;p.life-=.012;if(p.life<=0){parts.splice(i,1);continue;}if(shielded(p.x,p.y))continue;fx.globalAlpha=p.life;fx.fillStyle=p.c;fx.fillRect(p.x,p.y,3.2,3.2);fx.globalAlpha=1;continue;}
+    if(p.y>FH+10){parts.splice(i,1);continue;}
+    if(shielded(p.x,p.y))continue;
+    if(p.k==='s'){fx.fillStyle='rgba(255,255,255,.85)';fx.beginPath();fx.arc(p.x,p.y,p.r,0,7);fx.fill();continue;}
+    p.r+=p.vr;fx.save();fx.translate(p.x,p.y);fx.rotate(p.r);fx.fillStyle=p.c;
+    if(p.k==='h'){fx.beginPath();fx.moveTo(0,3);fx.bezierCurveTo(-7,-3,-3,-8,0,-4);fx.bezierCurveTo(3,-8,7,-3,0,3);fx.fill();}
+    else fx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+    fx.restore();}
 }
 
 /* ---------- scenes: one every SCENE_MIN minutes ---------- */
@@ -389,15 +564,21 @@ let replay=null,distT0=0,sceneTimers=[];
 const later=(f,ms)=>sceneTimers.push(setTimeout(f,ms));
 function startScene(name,ms){
   clearTimeout(tourT);sceneTimers.forEach(clearTimeout);sceneTimers=[];
-  scene=name;cur=null;hideCard();$('legend').style.opacity=0;$('welcome').classList.remove('on');$('newbar').classList.remove('on');
+  celebTimers.forEach(clearTimeout);celebTimers=[];celebrating=false;burst=null;
+  scene=name;cur=null;hideCard();$('legend').style.opacity=0;$('welcome').classList.remove('on');$('newbar').classList.remove('on');$('evbar').classList.remove('on');setAmbient(null);
   document.querySelectorAll('.scene').forEach(e=>e.classList.remove('on'));
   later(()=>endScene(),ms);
 }
 function endScene(){
   document.querySelectorAll('.scene').forEach(e=>e.classList.remove('on'));
-  scene=null;replay=null;focusPath=null;renderNewbar();$('legend').style.opacity=1;tourT=setTimeout(step,1500);
+  scene=null;replay=null;focusPath=null;stopFx();renderNewbar();renderEvbar();$('legend').style.opacity=1;tourT=setTimeout(step,1500);
 }
 const SCENES={
+  event(e){e=e||evToday[evI++%Math.max(1,evToday.length)];if(!e)return;startScene('event',26000);
+    $('evbar').classList.remove('on');$('newbar').style.top='36px';
+    $('evBg').style.background=EV_COLOR[e.kind]||EV_COLOR.robert;$('evK').textContent=e.kicker;$('evH').textContent=e.title;$('evP').textContent=e.sub;$('evEn').textContent=e.en||'';
+    $('evH').style.fontSize=e.title.length>28?'96px':'140px';
+    flyTo(WORLDVIEW,1500);$('scEvent').classList.add('on');if(e.fx!=='none')startFx(e.fx);},
   replay(){startScene('replay',30000);
     const dated=units.filter(u=>u.ll&&ON_MAP.has(u.ag)),t0=Math.min(...dated.filter(u=>u.del).map(u=>+u.del)),t1=Date.now();
     for(const u of dated)u._at=u.del?(+u.del-t0)/(t1-t0)*.9:0;
@@ -448,7 +629,7 @@ const SCENES={
 const ORDER=['replay','countries','clocks','dist','goal'];
 let minute=0,sceneI=0,newI=0;
 setInterval(()=>{minute++;
-  if(minute%SCENE_MIN===0){SCENES[ORDER[sceneI++%ORDER.length]]();return;}
+  if(minute%SCENE_MIN===0){if(EVENT_SCENE&&evToday.length&&(minute/SCENE_MIN)%2===1){SCENES.event();return;}SCENES[ORDER[sceneI++%ORDER.length]]();return;}
   if(newUnits.length&&minute%SCENE_MIN===Math.ceil(SCENE_MIN/2)&&!scene)celebrate(newUnits[newI++%newUnits.length]);
 },60000);
 function drawReplay(rp){
@@ -467,7 +648,7 @@ function apply(raw){
   const now=units.filter(u=>ON_MAP.has(u.ag)&&u.ll).map(u=>u.sn);
   if(lastSeen){const s=new Set(lastSeen);for(const u of units)if(ON_MAP.has(u.ag)&&u.ll&&!s.has(u.sn))queue.push(u);}
   lastSeen=now;store.set('robertTvSeen',now);
-  if(firstLoad){firstLoad=false;SCENES.replay();}else if(queue.length&&!scene)step();
+  if(firstLoad){firstLoad=false;SCENES.replay();setTimeout(()=>{if(evToday.length&&!scene)SCENES.event();},45000);}else if(queue.length&&!scene)step();
 }
 function get(url){return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('GET',url+(location.protocol==='file:'?'':'?t='+Date.now()),true);
   x.onload=()=>(x.status===200||x.status===0)&&x.responseText?ok(x.responseText):no(new Error('missing'));x.onerror=()=>no(new Error('missing'));x.send();});}
@@ -503,12 +684,20 @@ async function stayAwake(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)stayAwake();});
 setInterval(stayAwake,AWAKE_SEC*1000);stayAwake();
 
-/* keys for demos: 1-5 scenes, n new-this-week preview, d welcome, arrow next stop, f full screen */
+let demoI=0;
+function demoEvents(){const seen=new Set(),out=[],y=new Date().getFullYear();
+  for(let d=new Date(y,0,1);d<new Date(y+1,0,1);d=addD(d,1))for(const e of specialDays(new Date(d.getFullYear(),d.getMonth(),d.getDate(),d.getDay()===1?9:14)))if(!seen.has(e.id)){seen.add(e.id);out.push(e);}
+  out.push({id:'half-demo',kind:'robert',kicker:'Halvvejs til årets mål',title:'11 af 22 ROBERT',sub:'Godt gået, alle sammen! Nu tager vi resten.',fx:'confetti',prio:2,en:"Halfway to this year's ROBERT goal. Well done, everyone!"});
+  if(!out.some(e=>e.kind==='bday'))out.unshift({id:'bday-demo',kind:'bday',kicker:'Tillykke med fødselsdagen',title:'Test Testesen',sub:'Hurra, hurra, hurra! Hele LSR ønsker en rigtig god dag.',fx:'flags',prio:1,en:'Happy birthday from everyone at LSR!'});
+  return out.sort((a,b)=>(a.kind==='bday'?0:1)-(b.kind==='bday'?0:1));}
+/* keys for demos: e special days (x back to today), 1-5 scenes, n new-this-week preview, d welcome, arrow next stop, f full screen */
 addEventListener('keydown',e=>{if(document.body.classList.contains('locked'))return;
   const k=e.key;if(k>='1'&&k<='5'){SCENES[ORDER[+k-1]]();return;}
   if(k==='n'){demoNew=!demoNew;markNew();}
   if(k==='d'){const u=newUnits[0]||units.filter(x=>x.del&&x.ll&&ON_MAP.has(x.ag)).sort((a,b)=>b.del-a.del)[0];if(u&&!scene)celebrate(u);}
   if(k==='ArrowRight'&&!scene)step();
+  if(k==='e'){const all=demoEvents();if(!all.length)return;evDemo=all[demoI++%all.length];refreshEvents();SCENES.event(evDemo);}
+  if(k==='x'){evDemo=null;refreshEvents();}
   if(k==='f')(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});});
 addEventListener('dblclick',()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})});
 requestAnimationFrame(frame);

@@ -73,7 +73,28 @@ def read_workbook(path):
                 goals.append({"start": iso(r[si]), "robert": r[ri], "arus": r[ai], "label": True})
     if not units:
         sys.exit("No units found on the Units sheet.")
-    return {"units": units, "goals": goals}
+    return {"units": units, "goals": goals, "birthdays": read_birthdays(wb)}
+
+
+def read_birthdays(wb):
+    """Sheet "Birthdays": Name | Birthday | Show on TV. Only day and month leave this file; never the year."""
+    if "Birthdays" not in wb.sheetnames:
+        return []
+    out = []
+    for r in wb["Birthdays"].iter_rows(min_row=2, values_only=True):
+        name, bd, show = (list(r) + [None, None, None])[:3]
+        if not txt(name) or str(show or "").strip().lower() in ("no", "nej", "n"):
+            continue
+        if isinstance(bd, (datetime.date, datetime.datetime)):
+            day, month = bd.day, bd.month
+        else:
+            m = re.match(r"^\s*(\d{1,2})[-./ ](\d{1,2})", str(bd or ""))
+            if not m:
+                continue
+            day, month = int(m[1]), int(m[2])
+        if 1 <= month <= 12 and 1 <= day <= 31:
+            out.append({"name": txt(name), "day": day, "month": month})
+    return out
 
 
 def norm(s):
@@ -126,7 +147,7 @@ if __name__ == "__main__":
     data["locked"] = datetime.date.today().isoformat()
     open(out, "w", encoding="ascii").write(lock(data, password))
     on_map = [u for u in data["units"] if u["Type"] in ("Sale", "Rental", "Loan")]
-    print(f"Locked {len(data['units'])} units ({len(on_map)} on the map) into {out}")
+    print(f"Locked {len(data['units'])} units ({len(on_map)} on the map) and {len(data['birthdays'])} birthdays into {out}")
     if missing:
         print("Not on the map (city not found - fix the spelling or add a line to places.txt):")
         for m in missing:

@@ -9,3 +9,6 @@ key*.txt
 *.key
 .vs/
 .vscode/
+*.sqlite
+*.log
+*.log.old
