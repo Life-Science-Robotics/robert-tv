@@ -196,4 +196,5 @@ The page works out Danish special days by itself; the code is in `index.html` un
 | push.bat says "No change to push" | The locked file is the same as last week. | Nothing to do. |
 | push.bat asks for a GitHub login | Git for Windows isn't signed in. | Sign in once in the window that opens. |
 | The TV goes into its screensaver | The keep-awake task isn't running, or can't reach the TV. | Check that the PC is on. Read `C:\RobertTV\keep_tv_awake.log`. Run `keep_tv_awake.py --show` by hand. If it says the TV can't be reached, check the TV's IP and that LG Connect Apps is on. |
+| The log says the TV has forgotten this PC, or `401 not registered` | An LG software update wiped the TV's list of paired devices. | Run `py -3.12 C:\RobertTV\robert-tv\tools\keep_tv_awake.py --pair` and press Accept on the TV within 30 seconds. The script pairs without LG's old test certificate, which newer LG updates block (`403 ... blacklisted certificate`). |
 | Weekly summary didn't arrive | The PC was off, or the Claude app was closed at 08:40. | Run the update by hand (4B), or ask Claude to run the scheduled task now. |
