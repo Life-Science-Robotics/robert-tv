@@ -1,6 +1,6 @@
 """Keep the office LG TV on the ROBERT map: stop its screensaver and bring the map back.
 
-Run by Windows Task Scheduler every 10 minutes during office hours (see README, "The TV").
+Run by Windows Task Scheduler every 5 minutes during office hours (see README, "The TV").
 Each run connects to the TV over the office network (LG's own remote-control protocol,
 the one the LG ThinQ app uses), then:
   - if the TV's web browser is not the app on screen, it opens the map page again;

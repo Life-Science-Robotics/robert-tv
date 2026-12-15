@@ -37,7 +37,7 @@ GitHub Pages  ──►  the LG TV's web browser (re-reads the data and checks f
 | `tools/push.bat` | Commits and pushes **only** `robert-data.locked.json`. Used by Windows Task Scheduler. |
 | `tools/weekly-task-prompt.md` | The instructions for the weekly Claude scheduled task. |
 | `tools/keep_tv_awake.py` | Keeps the TV on the map: every few minutes it reopens the map if needed, or nudges the pointer so the screensaver never starts. |
-| `tools/install_keep_awake_task.bat` | Creates the Windows task that runs `keep_tv_awake.py` every 10 minutes, Mon–Fri 07:00–17:00. |
+| `tools/install_keep_awake_task.bat` | Creates the Windows task that runs `keep_tv_awake.py` every 5 minutes, Mon–Fri 07:00–17:00. |
 
 **Never in this repository** (it is public). `.gitignore` blocks most of these, but check anyway:
 - `ROBERT TV map data.xlsx` and the inventory list: customer names and locations.
@@ -163,7 +163,7 @@ The page works out Danish special days by itself; the code is in `index.html` un
 
 ### Keeping the TV awake (stops the screensaver)
 
-`tools/keep_tv_awake.py` runs on a PC on the office network every 10 minutes during office hours. It uses LG's network remote control: if the map isn't on screen it opens it again, and otherwise it moves the pointer one pixel and back.
+`tools/keep_tv_awake.py` runs on a PC on the office network every 5 minutes during office hours. It uses LG's network remote control: if the map isn't on screen it opens it again, and otherwise it moves the pointer one pixel and back.
 
 - **TV:** LG 32LQ63006LA (webOS 7.1), on Wi-Fi `LSR_Kontor`, IP **10.0.21.78**, Wi-Fi MAC `C4:E5:32:FB:2C:A8`. If the IP changes, update `TV_IP` at the top of the script. Ask IT to reserve the address for that MAC.
 - **On the TV:** turn on **LG Connect Apps** / **Mobile TV On** (Settings → General → Devices).
