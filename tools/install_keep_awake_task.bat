@@ -1,6 +1,6 @@
 @echo off
 rem Creates the Windows task "ROBERT TV keep awake":
-rem every 5 minutes, Monday-Friday 07:00-17:00, runs keep_tv_awake.py without a window.
+rem every 2 minutes, Monday-Friday 07:00-17:00, runs keep_tv_awake.py without a window.
 rem Run this once (double-click). Pair with the TV first: py -3.12 keep_tv_awake.py --pair
 setlocal
 set PYW=
@@ -13,9 +13,9 @@ if not defined PYW (
 )
 echo Using %PYW%
 set "SCRIPT=%~dp0keep_tv_awake.py"
-schtasks /Create /F /TN "ROBERT TV keep awake" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 07:00 /RI 5 /DU 10:00 /TR "\"%PYW%\" \"%SCRIPT%\""
+schtasks /Create /F /TN "ROBERT TV keep awake" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 07:00 /RI 2 /DU 10:00 /TR "\"%PYW%\" \"%SCRIPT%\""
 if errorlevel 1 ( echo Could not create the task. & pause & exit /b 1 )
 echo.
-echo Done. The task runs every 5 minutes, Mon-Fri 07:00-17:00.
+echo Done. The task runs every 2 minutes, Mon-Fri 07:00-17:00.
 echo Change the times in Task Scheduler (task "ROBERT TV keep awake") if needed.
 pause
